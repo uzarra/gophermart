@@ -26,13 +26,13 @@ func main() {
 func run() error {
 	cfg, err := config.Load()
 	if err != nil {
-		return fmt.Errorf("load config: %v", err)
+		return fmt.Errorf("load config: %w", err)
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	repo, err := repository.NewPostgresRepo(cfg.DatabaseURI)
 	if err != nil {
-		return fmt.Errorf("init postgres repo: %v", err)
+		return fmt.Errorf("init postgres repo: %w", err)
 	}
 	defer func() {
 		if err := repo.Close(); err != nil {
