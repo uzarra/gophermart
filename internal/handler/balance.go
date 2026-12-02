@@ -37,7 +37,7 @@ func (h *Handler) withdraw(c *gin.Context) {
 		c.Status(http.StatusOK)
 	case errors.Is(err, model.ErrInsufficientFunds):
 		c.AbortWithStatus(http.StatusPaymentRequired)
-	case errors.Is(err, model.ErrInvalidOrderNumber):
+	case errors.Is(err, model.ErrInvalidOrderNumber) || errors.Is(err, model.ErrWithdrawalExists):
 		c.AbortWithStatus(http.StatusUnprocessableEntity)
 	default:
 		internalError(c, err)
