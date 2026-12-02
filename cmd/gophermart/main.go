@@ -14,7 +14,9 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/uzarra/gophermart/internal/config"
+	"github.com/uzarra/gophermart/internal/handler"
 	"github.com/uzarra/gophermart/internal/repository"
+	"github.com/uzarra/gophermart/internal/service"
 )
 
 func main() {
@@ -39,11 +41,17 @@ func run() error {
 			log.Printf("close postgres repo: %v", err)
 		}
 	}()
-
+	secret, err := config.JWTSecret(cfg.JWTSecret)
+	if err != nil {
+		return err
+	}
+	authSvc, err := service.NewAuth(repo, secret, cfg.TokenTTL)
+	if err != nil {
+		return fmt.Errorf("init auth service: %w", err)
+	}
+	h := handler.New(authSvc, service.NewOrders(repo), service.NewBalance(repo))
 	router := gin.Default()
-	router.GET("/ping", func(c *gin.Context) {
-		c.JSON(http.StatusOK, gin.H{"message": "pong"})
-	})
+	h.Routes(router)
 	srv := &http.Server{
 		Addr:              cfg.RunAddress,
 		Handler:           router,
