@@ -30,7 +30,7 @@ func run() error {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	repo, err := repository.NewPostgresRepo(cfg.DatabaseURI)
+	repo, err := repository.NewPostgresRepo(ctx, cfg.DatabaseURI)
 	if err != nil {
 		return fmt.Errorf("init postgres repo: %w", err)
 	}

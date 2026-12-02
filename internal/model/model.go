@@ -33,3 +33,9 @@ type Balance struct {
 	Current   decimal.Decimal
 	Withdrawn decimal.Decimal
 }
+
+type User struct {
+	ID           int64
+	Login        string
+	PasswordHash string
+}
