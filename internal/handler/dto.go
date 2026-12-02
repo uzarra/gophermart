@@ -7,6 +7,10 @@ import (
 	"github.com/uzarra/gophermart/internal/model"
 )
 
+func init() {
+	decimal.MarshalJSONWithoutQuotes = true
+}
+
 type orderResponse struct {
 	Number     string           `json:"number"`
 	Status     string           `json:"status"`

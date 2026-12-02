@@ -23,14 +23,17 @@ type Configuration struct {
 	TokenTTL             time.Duration `env:"TOKEN_TTL" envDefault:"24h"`
 }
 
-func Load() (*Configuration, error) {
+func Load(args []string) (*Configuration, error) {
 	var cfg Configuration
 
-	flag.StringVar(&cfg.RunAddress, "a", ":8080", "The address to run the server on")
-	flag.StringVar(&cfg.DatabaseURI, "d", "", "The database URI")
-	flag.StringVar(&cfg.AccrualSystemAddress, "r", "http://localhost:9090", "The address of the accrual system")
-	flag.StringVar(&cfg.JWTSecret, "j", "", "JWT signing secret (random if empty)")
-	flag.Parse()
+	fs := flag.NewFlagSet("gophermart", flag.ContinueOnError)
+	fs.StringVar(&cfg.RunAddress, "a", ":8080", "The address to run the server on")
+	fs.StringVar(&cfg.DatabaseURI, "d", "", "The database URI")
+	fs.StringVar(&cfg.AccrualSystemAddress, "r", "http://localhost:9090", "The address of the accrual system")
+	fs.StringVar(&cfg.JWTSecret, "j", "", "JWT signing secret (random if empty)")
+	if err := fs.Parse(args); err != nil {
+		return nil, fmt.Errorf("parse flags: %w", err)
+	}
 	if err := env.Parse(&cfg); err != nil {
 		return nil, fmt.Errorf("parse env: %w", err)
 	}

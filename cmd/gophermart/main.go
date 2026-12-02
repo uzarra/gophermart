@@ -28,7 +28,7 @@ func main() {
 }
 
 func run() error {
-	cfg, err := config.Load()
+	cfg, err := config.Load(os.Args[1:])
 	if err != nil {
 		return fmt.Errorf("load config: %w", err)
 	}

@@ -21,7 +21,7 @@ func NewAuth(users UserRepository, secret []byte, ttl time.Duration) (*Auth, err
 	if len(secret) < 32 {
 		return nil, errors.New("jwt secret must be at least 32 bytes")
 	}
-	if ttl < 0 {
+	if ttl <= 0 {
 		return nil, errors.New("jwt ttl must be positive")
 	}
 	return &Auth{
