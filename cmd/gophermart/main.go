@@ -8,11 +8,13 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"sync"
 	"syscall"
 	"time"
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/uzarra/gophermart/internal/accrual"
 	"github.com/uzarra/gophermart/internal/config"
 	"github.com/uzarra/gophermart/internal/handler"
 	"github.com/uzarra/gophermart/internal/repository"
@@ -40,6 +42,16 @@ func run() error {
 		if err := repo.Close(); err != nil {
 			log.Printf("close postgres repo: %v", err)
 		}
+	}()
+	accrualClient := accrual.NewClient(cfg.AccrualSystemAddress, &http.Client{Timeout: time.Second * 10})
+	worker := accrual.NewWorker(repo, accrualClient, cfg.AccrualPollInterval, cfg.AccrualBatchSize)
+	var wg sync.WaitGroup
+	wg.Go(func() {
+		worker.Run(ctx)
+	})
+	defer func() {
+		stop()
+		wg.Wait()
 	}()
 	secret, err := config.JWTSecret(cfg.JWTSecret)
 	if err != nil {

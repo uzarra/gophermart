@@ -17,8 +17,10 @@ type Configuration struct {
 	RunAddress           string        `env:"RUN_ADDRESS"`
 	DatabaseURI          string        `env:"DATABASE_URI"`
 	AccrualSystemAddress string        `env:"ACCRUAL_SYSTEM_ADDRESS"`
+	AccrualPollInterval  time.Duration `env:"ACCRUAL_POLL_INTERVAL" envDefault:"1s"`
+	AccrualBatchSize     int           `env:"ACCRUAL_BATCH_SIZE" envDefault:"50"`
 	JWTSecret            string        `env:"JWT_SECRET"`
-	TokenTTL             time.Duration `env:"TOKEN_TTL"`
+	TokenTTL             time.Duration `env:"TOKEN_TTL" envDefault:"24h"`
 }
 
 func Load() (*Configuration, error) {
@@ -28,13 +30,18 @@ func Load() (*Configuration, error) {
 	flag.StringVar(&cfg.DatabaseURI, "d", "", "The database URI")
 	flag.StringVar(&cfg.AccrualSystemAddress, "r", "http://localhost:9090", "The address of the accrual system")
 	flag.StringVar(&cfg.JWTSecret, "j", "", "JWT signing secret (random if empty)")
-	flag.DurationVar(&cfg.TokenTTL, "t", 24*time.Hour, "Auth token lifetime, e.g. 1h, 30m")
 	flag.Parse()
 	if err := env.Parse(&cfg); err != nil {
 		return nil, fmt.Errorf("parse env: %w", err)
 	}
 	if cfg.DatabaseURI == "" {
 		return nil, errors.New("DATABASE_URI is required")
+	}
+	if cfg.AccrualBatchSize <= 0 {
+		return nil, errors.New("ACCRUAL_BATCH_SIZE must be greater than zero")
+	}
+	if cfg.AccrualPollInterval <= 0 {
+		return nil, errors.New("ACCRUAL_POLL_INTERVAL must be greater than zero")
 	}
 	if cfg.TokenTTL <= 0 {
 		return nil, fmt.Errorf("token ttl must be positive")
