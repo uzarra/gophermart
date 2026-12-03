@@ -11,12 +11,16 @@ import (
 	"golang.org/x/crypto/bcrypt"
 )
 
+// Auth — сервис регистрации и аутентификации. Пароли хранятся в виде
+// bcrypt-хешей, для авторизации выдаются JWT (HS256) с ограниченным сроком жизни.
 type Auth struct {
 	users  UserRepository
 	secret []byte
 	ttl    time.Duration
 }
 
+// NewAuth создаёт сервис аутентификации. secret должен быть не короче 32 байт,
+// ttl — положительным, иначе возвращается ошибка.
 func NewAuth(users UserRepository, secret []byte, ttl time.Duration) (*Auth, error) {
 	if len(secret) < 32 {
 		return nil, errors.New("jwt secret must be at least 32 bytes")
@@ -36,6 +40,8 @@ type claims struct {
 	UserID int64 `json:"uid"`
 }
 
+// Register создаёт пользователя и возвращает токен авторизации для него.
+// Если логин занят, возвращает model.ErrLoginTaken.
 func (a *Auth) Register(ctx context.Context, login, password string) (string, error) {
 	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
 	if err != nil {
@@ -48,6 +54,8 @@ func (a *Auth) Register(ctx context.Context, login, password string) (string, er
 	return a.issueToken(id)
 }
 
+// Login проверяет пару логин/пароль и возвращает токен авторизации.
+// При неверном логине или пароле возвращает model.ErrInvalidCredentials.
 func (a *Auth) Login(ctx context.Context, login, password string) (string, error) {
 	user, err := a.users.GetUserByLogin(ctx, login)
 	if err != nil {
@@ -59,6 +67,8 @@ func (a *Auth) Login(ctx context.Context, login, password string) (string, error
 	return a.issueToken(user.ID)
 }
 
+// ParseToken проверяет подпись, алгоритм и срок действия токена
+// и возвращает идентификатор пользователя.
 func (a *Auth) ParseToken(token string) (int64, error) {
 	var c claims
 	_, err := jwt.ParseWithClaims(token, &c,

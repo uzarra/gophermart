@@ -10,15 +10,20 @@ import (
 	"github.com/uzarra/gophermart/internal/model"
 )
 
+// Repository — хранилище заказов, необходимое воркеру.
 type Repository interface {
 	PendingOrders(ctx context.Context, limit int) ([]string, error)
 	ApplyAccrual(ctx context.Context, number string, status model.OrderStatus, accrual *decimal.Decimal) error
 }
 
+// OrderFetcher — источник результатов расчёта по заказу. Реализуется *Client.
 type OrderFetcher interface {
 	GetOrder(ctx context.Context, number string) (OrderResult, error)
 }
 
+// Worker периодически запрашивает у системы расчёта статусы заказов
+// в NEW и PROCESSING и сохраняет результаты через Repository.
+// При ответе 429 приостанавливает опрос на время из Retry-After.
 type Worker struct {
 	repository Repository
 	client     OrderFetcher
@@ -26,6 +31,8 @@ type Worker struct {
 	batchSize  int
 }
 
+// NewWorker создаёт воркер, который каждые interval обрабатывает
+// до batchSize необработанных заказов.
 func NewWorker(repository Repository, client OrderFetcher, interval time.Duration, batchSize int) *Worker {
 	return &Worker{
 		repository: repository,
@@ -35,6 +42,8 @@ func NewWorker(repository Repository, client OrderFetcher, interval time.Duratio
 	}
 }
 
+// Run запускает цикл опроса и блокируется до отмены ctx.
+// Первый проход выполняется сразу после запуска.
 func (w *Worker) Run(ctx context.Context) {
 	timer := time.NewTimer(0)
 	defer timer.Stop()

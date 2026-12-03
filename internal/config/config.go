@@ -13,16 +13,29 @@ import (
 	"github.com/caarlos0/env/v11"
 )
 
+// Configuration — параметры запуска сервиса.
 type Configuration struct {
-	RunAddress           string        `env:"RUN_ADDRESS"`
-	DatabaseURI          string        `env:"DATABASE_URI"`
-	AccrualSystemAddress string        `env:"ACCRUAL_SYSTEM_ADDRESS"`
-	AccrualPollInterval  time.Duration `env:"ACCRUAL_POLL_INTERVAL" envDefault:"1s"`
-	AccrualBatchSize     int           `env:"ACCRUAL_BATCH_SIZE" envDefault:"50"`
-	JWTSecret            string        `env:"JWT_SECRET"`
-	TokenTTL             time.Duration `env:"TOKEN_TTL" envDefault:"24h"`
+	// RunAddress — адрес и порт HTTP-сервера (флаг -a, RUN_ADDRESS).
+	RunAddress string `env:"RUN_ADDRESS"`
+	// DatabaseURI — строка подключения к PostgreSQL (флаг -d, DATABASE_URI). Обязательный параметр.
+	DatabaseURI string `env:"DATABASE_URI"`
+	// AccrualSystemAddress — базовый URL системы расчёта начислений
+	// (флаг -r, ACCRUAL_SYSTEM_ADDRESS), без завершающего слеша.
+	AccrualSystemAddress string `env:"ACCRUAL_SYSTEM_ADDRESS"`
+	// AccrualPollInterval — пауза между проходами опроса системы расчёта (ACCRUAL_POLL_INTERVAL).
+	AccrualPollInterval time.Duration `env:"ACCRUAL_POLL_INTERVAL" envDefault:"1s"`
+	// AccrualBatchSize — максимальное число заказов за один проход опроса (ACCRUAL_BATCH_SIZE).
+	AccrualBatchSize int `env:"ACCRUAL_BATCH_SIZE" envDefault:"50"`
+	// JWTSecret — ключ подписи токенов (флаг -j, JWT_SECRET). Если пуст, см. функцию JWTSecret.
+	JWTSecret string `env:"JWT_SECRET"`
+	// TokenTTL — время жизни токена авторизации (TOKEN_TTL).
+	TokenTTL time.Duration `env:"TOKEN_TTL" envDefault:"24h"`
 }
 
+// Load разбирает флаги из args (обычно os.Args[1:]), затем переменные окружения,
+// которые перекрывают флаги, и проверяет значения.
+// Возвращает ошибку, если не задан DATABASE_URI, адрес системы расчёта
+// не является http(s)-URL или интервалы и размер пачки неположительны.
 func Load(args []string) (*Configuration, error) {
 	var cfg Configuration
 
@@ -71,6 +84,9 @@ func normalizeBaseURL(raw string) (string, error) {
 	return strings.TrimRight(u.String(), "/"), nil
 }
 
+// JWTSecret возвращает ключ подписи токенов. Если fromCfg пуст, генерирует
+// случайный 32-байтный ключ; в этом случае токены перестают быть
+// действительными после перезапуска сервиса.
 func JWTSecret(fromCfg string) ([]byte, error) {
 	if fromCfg != "" {
 		return []byte(fromCfg), nil

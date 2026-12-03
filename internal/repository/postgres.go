@@ -32,10 +32,14 @@ const (
 	listWithdrawal              = `SELECT order_number, sum, processed_at FROM withdrawals WHERE user_id = $1 ORDER BY processed_at DESC`
 )
 
+// PostgresRepo — хранилище пользователей, заказов, баланса и списаний в PostgreSQL.
+// Реализует интерфейсы репозиториев пакета service и accrual.Repository.
+// Безопасен для конкурентного использования.
 type PostgresRepo struct {
 	db *sql.DB
 }
 
+// GetBalance возвращает текущий остаток и сумму списанных баллов пользователя.
 func (p *PostgresRepo) GetBalance(ctx context.Context, userID int64) (model.Balance, error) {
 	var balance model.Balance
 	err := p.db.QueryRowContext(ctx, selectUserBalance, userID).Scan(&balance.Current, &balance.Withdrawn)
@@ -45,6 +49,10 @@ func (p *PostgresRepo) GetBalance(ctx context.Context, userID int64) (model.Bala
 	return balance, nil
 }
 
+// Withdraw атомарно списывает sum баллов с баланса пользователя в счёт заказа number.
+// Возвращает model.ErrInsufficientFunds, если баллов недостаточно, и
+// model.ErrWithdrawalExists, если списание по этому номеру уже было.
+// В обоих случаях баланс не меняется. Безопасен при параллельных вызовах.
 func (p *PostgresRepo) Withdraw(ctx context.Context, userID int64, number string, sum decimal.Decimal) error {
 	return p.withTx(ctx, func(tx *sql.Tx) error {
 		res, err := tx.ExecContext(ctx, debitUserBalance, userID, sum)
@@ -69,6 +77,8 @@ func (p *PostgresRepo) Withdraw(ctx context.Context, userID int64, number string
 	})
 }
 
+// ListWithdrawals возвращает списания пользователя от новых к старым.
+// Если списаний нет, возвращает пустой срез без ошибки.
 func (p *PostgresRepo) ListWithdrawals(ctx context.Context, userID int64) ([]model.Withdrawal, error) {
 	rows, err := p.db.QueryContext(ctx, listWithdrawal, userID)
 	if err != nil {
@@ -89,6 +99,9 @@ func (p *PostgresRepo) ListWithdrawals(ctx context.Context, userID int64) ([]mod
 	return withdrawals, nil
 }
 
+// CreateOrder сохраняет новый заказ пользователя в статусе NEW.
+// Если номер уже загружен, возвращает model.ErrOrderAlreadyUploaded (тем же
+// пользователем) или model.ErrOrderOwnedByAnotherUser (другим).
 func (p *PostgresRepo) CreateOrder(ctx context.Context, userID int64, number string) error {
 	result, err := p.db.ExecContext(ctx, insertOrder, number, userID)
 	if err != nil {
@@ -112,6 +125,8 @@ func (p *PostgresRepo) CreateOrder(ctx context.Context, userID int64, number str
 	return model.ErrOrderOwnedByAnotherUser
 }
 
+// ListOrders возвращает заказы пользователя от новых к старым.
+// Если заказов нет, возвращает пустой срез без ошибки.
 func (p *PostgresRepo) ListOrders(ctx context.Context, userID int64) ([]model.Order, error) {
 	rows, err := p.db.QueryContext(ctx, listOrders, userID)
 	if err != nil {
@@ -137,6 +152,8 @@ func (p *PostgresRepo) ListOrders(ctx context.Context, userID int64) ([]model.Or
 	return orders, nil
 }
 
+// PendingOrders возвращает до limit номеров заказов в статусах NEW и PROCESSING,
+// начиная с самых старых.
 func (p *PostgresRepo) PendingOrders(ctx context.Context, limit int) ([]string, error) {
 	rows, err := p.db.QueryContext(ctx, pendingOrders, limit)
 	if err != nil {
@@ -158,6 +175,10 @@ func (p *PostgresRepo) PendingOrders(ctx context.Context, limit int) ([]string, 
 	return orders, nil
 }
 
+// ApplyAccrual сохраняет результат расчёта для заказа number. Если status равен
+// PROCESSED и accrual положителен, сумма атомарно зачисляется на баланс владельца.
+// Заказы в окончательном статусе (INVALID, PROCESSED) и неизвестные номера
+// не изменяются, поэтому повторный вызов не приводит к двойному начислению.
 func (p *PostgresRepo) ApplyAccrual(ctx context.Context, number string, status model.OrderStatus, accrual *decimal.Decimal) error {
 	var acc decimal.NullDecimal
 	if accrual != nil {
@@ -182,6 +203,8 @@ func (p *PostgresRepo) ApplyAccrual(ctx context.Context, number string, status m
 	})
 }
 
+// CreateUser создаёт пользователя и возвращает его идентификатор.
+// Если логин занят, возвращает model.ErrLoginTaken.
 func (p *PostgresRepo) CreateUser(ctx context.Context, login, passwordHash string) (int64, error) {
 	var id int64
 	err := p.db.QueryRowContext(ctx, insertUser, login, passwordHash).Scan(&id)
@@ -195,6 +218,8 @@ func (p *PostgresRepo) CreateUser(ctx context.Context, login, passwordHash strin
 	return id, nil
 }
 
+// GetUserByLogin возвращает пользователя по логину.
+// Если пользователь не найден, возвращает model.ErrInvalidCredentials.
 func (p *PostgresRepo) GetUserByLogin(ctx context.Context, login string) (model.User, error) {
 	var user model.User
 	err := p.db.QueryRowContext(ctx, selectUser, login).Scan(&user.ID, &user.Login, &user.PasswordHash)
@@ -207,6 +232,8 @@ func (p *PostgresRepo) GetUserByLogin(ctx context.Context, login string) (model.
 	return user, nil
 }
 
+// NewPostgresRepo применяет миграции к базе dbURI, открывает пул соединений
+// и проверяет подключение. Закрыть репозиторий нужно через Close.
 func NewPostgresRepo(ctx context.Context, dbURI string) (*PostgresRepo, error) {
 	if err := migrateUp(dbURI); err != nil {
 		return nil, err
@@ -271,6 +298,7 @@ func migrateUp(dbURI string) (err error) {
 	return nil
 }
 
+// Close закрывает пул соединений с базой данных.
 func (p *PostgresRepo) Close() error {
 	return p.db.Close()
 }

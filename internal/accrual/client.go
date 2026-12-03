@@ -15,36 +15,54 @@ import (
 	"github.com/shopspring/decimal"
 )
 
+// ErrNotRegistered означает, что система расчёта ещё не знает о заказе (ответ 204).
 var ErrNotRegistered = errors.New("order is not registered in accrual system")
 
+// RateLimiterError возвращается, когда система расчёта ограничила частоту
+// запросов (ответ 429).
 type RateLimiterError struct {
+	// RetryAfter — сколько ждать перед следующим запросом (из заголовка Retry-After).
 	RetryAfter time.Duration
 }
 
+// Error реализует интерфейс error.
 func (e *RateLimiterError) Error() string {
 	return fmt.Sprintf("accrual rate limiter exceeded, retry after %v", e.RetryAfter)
 }
 
+// Status — статус расчёта начисления во внешней системе.
 type Status string
 
+// Статусы расчёта во внешней системе.
 const (
+	// StatusRegistered — заказ зарегистрирован, вознаграждение ещё не рассчитано.
 	StatusRegistered Status = "REGISTERED"
-	StatusInvalid    Status = "INVALID"
+	// StatusInvalid — заказ не принят к расчёту. Статус окончательный.
+	StatusInvalid Status = "INVALID"
+	// StatusProcessing — расчёт начисления в процессе.
 	StatusProcessing Status = "PROCESSING"
-	StatusProcessed  Status = "PROCESSED"
+	// StatusProcessed — расчёт окончен. Статус окончательный.
+	StatusProcessed Status = "PROCESSED"
 )
 
+// OrderResult — ответ системы расчёта по одному заказу.
 type OrderResult struct {
-	Order   string           `json:"order"`
-	Status  Status           `json:"status"`
+	// Order — номер заказа.
+	Order string `json:"order"`
+	// Status — статус расчёта.
+	Status Status `json:"status"`
+	// Accrual — рассчитанные баллы; nil, если начисления нет.
 	Accrual *decimal.Decimal `json:"accrual,omitempty"`
 }
 
+// Client — HTTP-клиент системы расчёта начислений.
 type Client struct {
 	baseURL    string
 	httpClient *http.Client
 }
 
+// NewClient создаёт клиент для системы расчёта с базовым адресом baseURL
+// (без завершающего слеша), выполняющий запросы через httpClient.
 func NewClient(baseURL string, httpClient *http.Client) *Client {
 	return &Client{
 		baseURL:    baseURL,
@@ -52,6 +70,9 @@ func NewClient(baseURL string, httpClient *http.Client) *Client {
 	}
 }
 
+// GetOrder запрашивает результат расчёта для заказа number.
+// Возвращает ErrNotRegistered, если заказ неизвестен системе, и
+// *RateLimiterError, если превышен лимит запросов.
 func (c *Client) GetOrder(ctx context.Context, number string) (OrderResult, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet,
 		fmt.Sprintf("%s/api/orders/%s", c.baseURL, url.PathEscape(number)), nil)

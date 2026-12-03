@@ -7,6 +7,9 @@ import (
 	"github.com/uzarra/gophermart/internal/model"
 )
 
+// init включает сериализацию decimal в JSON числами ({"current": 500.5})
+// вместо строк: этого требует спецификация API. Флаг глобальный и
+// выставляется до запуска любых горутин.
 func init() {
 	decimal.MarshalJSONWithoutQuotes = true
 }
